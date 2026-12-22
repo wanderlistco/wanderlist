@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trip Planner</title>
+<title>Wanderlist Co.</title>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#F0F3FD;--surface:#fff;--ink:#2A2E3D;--navy:#4169E1;--navy-text:#2A4492;--navy-ink:#fff;--line:#D9E1F9;--muted:#6B7290}
@@ -23,7 +23,13 @@ input,select,textarea{font:13px Poppins,sans-serif;background:var(--surface);col
 td input,td select{width:100%;min-width:100px}td input[type=checkbox]{min-width:0;width:18px}textarea{width:100%;margin-top:8px}
 img{width:100%;height:150px;object-fit:cover;border-radius:8px}.hint{color:var(--muted);font-size:12px}
 .bar{height:9px;border-radius:5px;background:var(--navy);margin-bottom:8px}.swatch{width:30px;height:30px;border-radius:50%;padding:0}
-</style></head><body><div class="wrap" id="app">Loading…</div>
+.auth{min-height:100vh;display:grid;place-items:center;padding:20px;background:#B8C1EA}
+.card{width:min(800px,100%);max-width:640px;background:#fff;color:#343C5E;border-radius:28px;padding:64px 28px;text-align:center}
+.card h1{font-size:clamp(34px,8vw,54px);margin:0 0 24px}.card p{color:#6B7290;font-size:18px;max-width:520px;margin:0 auto 28px;line-height:1.5}
+.card .row{justify-content:center;gap:16px;margin:0 0 14px}.card button{font-size:17px;padding:18px 28px;border-radius:14px;background:#546BD9;color:#fff}
+.card button.ghost{background:#fff;color:#343C5E;border:2px solid #343C5E}.card input{font-size:16px;width:min(360px,100%);background:#fff;color:#343C5E;border-color:#B8C1EA}
+.card button.link{background:none;color:#343C5E;text-decoration:underline;font-weight:400;padding:10px}
+</style></head><body><div id="app">Loading…</div>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"></script>
@@ -40,7 +46,7 @@ firebase.initializeApp(CONFIG);
 const db=firebase.firestore(),auth=firebase.auth(),FV=firebase.firestore.FieldValue,$=s=>document.querySelector(s);
 const PRESETS=['#4169E1','#E3A62A','#9C8FC7','#5FAE96','#D97D96','#6FA8D9','#E0955F','#F6C6C7','#F9DCA0','#B9E0D4','#C9B8E0','#F5CBA1','#A9C8E0','#D9B8B8','#B7CBA0'];
 const TABS=['Trips','Dashboard','Research','Itinerary','Expenses','Packing','Checklists','Destinations','Friends','Settings'];
-let me=null,prof=null,trips=[],friends=[],inc=[],out=[],found=[],tid=null,tab='Trips',who=null,subs=[],msg='';
+let me=null,prof=null,trips=[],friends=[],inc=[],out=[],found=[],tid=null,tab='Trips',who=null,subs=[],msg='',mode=null,pending=false;
 let FX={PHP:1,USD:64.23,JPY:.3977,SGD:49.4787,HKD:8.1941},fxNote='Saved rates from Dec 2026, not live.';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -61,14 +67,16 @@ for(const k in v)s.setProperty('--'+k,v[k]);s.colorScheme=d?'dark':'light'}
 
 /* sign in, accounts, live data */
 auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];me=u;prof=null;trips=[];friends=[];inc=[];out=[];found=[];tid=null;tab='Trips';msg='';
- if(u){try{prof=(await U(u.uid).get()).data()||null}catch(e){fail(e)}if(prof)listen()}theme();render()});
+ mode=null;if(u){try{prof=(await U(u.uid).get()).data()||null;if(!prof&&u.isAnonymous){prof={name:'Guest'};await U(u.uid).set(prof)}}catch(e){fail(e)}if(prof)listen()}theme();render()});
 function listen(){const id=me.uid;
- subs.push(db.collection('trips').where('members','array-contains',id).onSnapshot(s=>{trips=s.docs.map(d=>({...d.data(),id:d.id}));if(tid&&!trip()){tid=null;tab='Trips'}render()},fail),
+ subs.push(db.collection('trips').where('members','array-contains',id).onSnapshot(s=>{trips=s.docs.map(d=>({...d.data(),id:d.id}));if(tid&&!trip()){tid=null;tab='Trips'}if(!me.isAnonymous)trips.filter(t=>t.names[id]!==prof.name).forEach(t=>db.collection('trips').doc(t.id).update({['names.'+id]:prof.name}).catch(fail));render()},fail));
+ if(me.isAnonymous)return;
+ subs.push(
  U(id).collection('friends').onSnapshot(async s=>{friends=await Promise.all(s.docs.map(async d=>({uid:d.id,name:(await db.collection('trip_directory').doc(d.id).get()).data()?.name||d.data().name})));render()},fail),
  REQ.where('to','==',id).onSnapshot(s=>{inc=s.docs.map(d=>d.data());render()},fail),
  REQ.where('from','==',id).onSnapshot(s=>{out=s.docs.map(d=>d.data());render()},fail))}
 async function setName(name){const first=!prof;prof={...prof,name};
- await U(me.uid).set(prof);await db.collection('trip_directory').doc(me.uid).set({uid:me.uid,name,nameLower:name.toLowerCase()});
+ await U(me.uid).set(prof);if(!me.isAnonymous)await db.collection('trip_directory').doc(me.uid).set({uid:me.uid,name,nameLower:name.toLowerCase()});
  await Promise.all(trips.map(t=>db.collection('trips').doc(t.id).update({['names.'+me.uid]:name})));if(first)listen();render()}
 const savePref=(k,v)=>{prof[k]=v;theme();U(me.uid).set(prof).catch(fail);render()};
 
@@ -99,7 +107,7 @@ Dashboard(){const t=trip(),own=t.owner===me.uid,ex=rows(t.exp).map(x=>x[1]),spen
  ex.forEach(r=>by[r.cat||'Others']=(by[r.cat||'Others']||0)+num(r.actual));
  const left=Math.ceil((new Date(t.start+'T00:00')-Date.now())/864e5),others=friends.filter(f=>!t.members.includes(f.uid));
  return`<div class="grid">${panel('Trip details',kv([['Name',field('name')],['Start',field('start','date')],['End',field('end','date')],['Countdown',left>0?left+' days to go':'Trip date reached'],['Adults',field('adults','number')],['Children',field('children','number')],['Pets',field('pets','number')]])+photo('cover',t.cover))}
- ${panel('People on this trip',t.members.map(m=>`<div class="row">${esc(t.names[m])}${m===t.owner?' (owner)':''}${own&&m!==me.uid?btn('kick','Remove',m,'ghost'):''}</div>`).join('')+(own?others.map(f=>`<div class="row">${esc(f.name)} ${btn('invite','Add to trip',f.uid)}</div>`).join('')+(friends.length?'':'<p class="hint">Add friends in the Friends tab first.</p>'):'')+`<div class="row">${own?btn('drop','Delete trip','','ghost'):btn('leave','Leave trip','','ghost')}</div>`)}
+ ${panel('People on this trip',t.members.map(m=>`<div class="row">${esc(t.names[m])}${m===t.owner?' (owner)':''}${own&&m!==me.uid?btn('kick','Remove',m,'ghost'):''}</div>`).join('')+(own?others.map(f=>`<div class="row">${esc(f.name)} ${btn('invite','Add to trip',f.uid)}</div>`).join('')+(me.isAnonymous?'<p class="hint">Create an account to share trips with friends.</p>':friends.length?'':'<p class="hint">Add friends in the Friends tab first.</p>'):'')+`<div class="row">${own?btn('drop','Delete trip','','ghost'):btn('leave','Leave trip','','ghost')}</div>`)}
  ${panel('Budget',kv([['Budget',field('budget','number')],['Spent',fmt(spent)],['Remaining',fmt(num(t.budget)-spent)]])+Object.entries(by).map(([k,v])=>`${esc(k)}: ${fmt(v)}<div class="bar" style="width:${spent?v/spent*100:0}%"></div>`).join(''))}
  ${panel('Tasks left',kv([...Object.entries(t.checks||{}).map(([k,m])=>[k,rows(m).filter(([,r])=>r.task&&!r.done).length]),['Unpaid expenses',ex.filter(r=>r.item&&!r.paid).length]]))}</div>`},
 Research:()=>panel('Destinations',table('dest',[['place','Destination'],['mode','Transport',['Fly','Train','Bus','Ferry','Car']],['kid','Child friendly','checkbox'],['cheap','Affordable','checkbox'],['when','Best time'],['rate','Avg. hotel rate'],['why','Reason'],['notes','Notes'],['best','Best choice','checkbox']]))+panel('Flights',table('flights',[['date','Date','date'],['from','From'],['to','To'],['dep','Departure time','time'],['arr','Arrival time','time'],['bag','Luggage allowance'],['price','Price','number'],['qty','Qty','number'],['t','Total cost',r=>fmt(num(r.price)*num(r.qty))],['airline','Airline'],['notes','Notes'],['booked','Booked','checkbox']]))+panel('Accommodation',table('stays',[['name','Name'],['addr','Address'],['in','Check-in date','date'],['out','Check-out date','date'],['it','Check-in time','time'],['ot','Check-out time','time'],['n','No. of nights',r=>nights(r)],['rate','Rate per night','number'],['rooms','Rooms','number'],['t','Total',r=>fmt(nights(r)*num(r.rate)*num(r.rooms||1))],['site','Booked via'],['notes','Notes'],['booked','Booked','checkbox']])),
@@ -114,16 +122,20 @@ Friends(){return panel('Find friends',`<div class="row"><input id="q" placeholde
 Settings:()=>panel('Your name',`<div class="row"><input id="nm" value="${esc(prof.name)}" aria-label="Name">${btn('name','Save name')}</div>`)+panel('Theme',`<div class="row">${PRESETS.map(h=>`<button class="swatch" style="background:${h}" data-a="theme" data-x="${h}" aria-label="Theme ${h}"></button>`).join('')}<input type="color" id="col" value="${prof.theme||PRESETS[0]}" aria-label="Custom color">${btn('dark',prof.dark?'Light mode':'Dark mode','','ghost')}</div>`)+panel('Your cards',`<p class="hint">Bank or company names only, separated by commas. Never enter card numbers.</p><div class="row"><input id="cc" placeholder="Credit cards" value="${esc(prof.cards)}" aria-label="Credit card banks"><input id="dc" placeholder="Debit cards" value="${esc(prof.debits)}" aria-label="Debit card banks">${btn('cards','Save cards')}</div>`)};
 
 function render(){const a=document.activeElement;
- if(a?.matches('input,textarea')&&a.type!=='file'&&a.type!=='checkbox'&&a.value!==a.defaultValue&&a.closest('#app'))return;
+ if(a?.matches('input,textarea')&&a.type!=='file'&&a.type!=='checkbox'&&a.value!==a.defaultValue&&a.closest('#app')){pending=true;return}pending=false;
  const key=a?.dataset?.p,y=scrollY,app=$('#app'),note=msg?`<p role="alert">${esc(msg)}</p>`:'';
- if(!me)app.innerHTML=`<div class="wordmark">Trip Planner</div>${note}`+panel('Sign in or create an account',`<div class="row"><input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password (6+ characters)" aria-label="Password"></div><div class="row">${btn('in','Sign in')}${btn('up','Create account','','ghost')}${btn('reset','Forgot password','','ghost')}</div>`);
- else if(!prof)app.innerHTML=note+panel('What should friends call you?',`<div class="row"><input id="nm" aria-label="Name">${btn('name','Continue')}${btn('out','Sign out','','ghost')}</div>`);
- else{const t=trip(),shown=t?TABS:['Trips','Friends','Settings'];if(!shown.includes(tab))tab='Trips';
-  app.innerHTML=`<header><div><div class="wordmark">Trip Planner</div><div class="hint">${t?esc(t.name)+(t.members.length>1?', shared':', personal'):'Plan alone or together'}</div></div><div>Signed in as <b>${esc(prof.name)}</b> ${btn('out','Sign out','','ghost')}</div></header><div class="tabs">${shown.map(n=>btn('tab',n+(n==='Friends'&&inc.length?' ('+inc.length+')':''),n,n===tab?'on':'')).join('')}</div>${note}${V[tab]()}`}
+ if(!me||mode){const up=mode==='up';app.className='';app.innerHTML=`<div class="auth"><div class="card"><h1>Wanderlist Co.</h1>${note}`+(mode?`<p>${up?'Create your account.':'Welcome back.'}</p><form><div class="row"><input id="em" type="email" placeholder="Email" aria-label="Email" autocomplete="email"></div><div class="row"><input id="pw" type="password" placeholder="Password (6+ characters)" aria-label="Password" autocomplete="${up?'new':'current'}-password"></div><div class="row"><button data-a="${up?'up':'in'}">${up?'Create account':'Sign in'}</button></div></form>${up?'':btn('reset','Forgot password','','link')} ${btn('mode','Back','','link')}`:`<p>Save your trips and pick them up on any device.</p><div class="row">${btn('mode','Create an account','up')}${btn('mode','Sign in','in','ghost')}</div>${btn('guest','Continue without an account','','link')}`)+'</div></div>';return}
+ app.className='wrap';
+ if(!prof)app.innerHTML=note+panel('What should friends call you?',`<div class="row"><input id="nm" aria-label="Name">${btn('name','Continue')}${btn('out','Sign out','','ghost')}</div>`);
+ else{const t=trip(),shown=(t?TABS:['Trips','Friends','Settings']).filter(n=>!(me.isAnonymous&&n==='Friends'));if(!shown.includes(tab))tab='Trips';
+  app.innerHTML=`<header><div><div class="wordmark">Wanderlist Co.</div><div class="hint">${t?esc(t.name)+(t.members.length>1?', shared':', personal'):'Plan alone or together'}</div></div><div>${me.isAnonymous?'Guest mode '+btn('mode','Create an account','up'):`Signed in as <b>${esc(prof.name)}</b> ${btn('out','Sign out','','ghost')}`}</div></header><div class="tabs">${shown.map(n=>btn('tab',n+(n==='Friends'&&inc.length?' ('+inc.length+')':''),n,n===tab?'on':'')).join('')}</div>${note}${V[tab]()}`}
  scrollTo(0,y);if(key)document.querySelector(`[data-p="${key}"]`)?.focus({preventScroll:true})}
 
 const A={
- in:()=>auth.signInWithEmailAndPassword($('#em').value,$('#pw').value),up:()=>auth.createUserWithEmailAndPassword($('#em').value,$('#pw').value),
+ mode:x=>{mode=x||null;msg=''},guest:()=>auth.signInAnonymously(),
+ in:()=>auth.signInWithEmailAndPassword($('#em').value,$('#pw').value),
+ up:async()=>{const em=$('#em').value,pw=$('#pw').value;if(!me?.isAnonymous)return auth.createUserWithEmailAndPassword(em,pw);
+  await me.linkWithCredential(firebase.auth.EmailAuthProvider.credential(em,pw));await me.getIdToken(true);await U(me.uid).delete();location.reload()},
  reset:async()=>{await auth.sendPasswordResetEmail($('#em').value);alert('Check your email for the reset link.')},out:()=>auth.signOut(),
  tab:x=>{tab=x;msg=''},open:x=>{tid=x;tab='Dashboard'},who:x=>{who=x},
  name:async()=>{const n=$('#nm').value.trim();if(n){$('#nm').blur();await setName(n)}},
@@ -140,12 +152,12 @@ const A={
  find:async()=>{const q=$('#q').value.trim().toLowerCase();if(!q)return;$('#q').value='';const s=await db.collection('trip_directory').where('nameLower','>=',q).where('nameLower','<=',q+'\uf8ff').limit(15).get();found=s.docs.map(d=>d.data()).filter(u=>u.uid!==me.uid)},
  req:x=>request(found.find(u=>u.uid===x)),yes:x=>accept(inc.find(r=>r.from===x)),no:x=>REQ.doc(x).delete(),
  unfriend:async x=>{if(!confirm('Remove friend? Trips you already share stay shared.'))return;const b=db.batch();b.delete(U(me.uid).collection('friends').doc(x));b.delete(U(x).collection('friends').doc(me.uid));await b.commit()}};
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;try{await A[b.dataset.a](b.dataset.x);render()}catch(err){msg=err.message;render()}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;e.preventDefault();document.activeElement?.blur();const em=$('#em')?.value;try{await A[b.dataset.a](b.dataset.x);render()}catch(err){msg=err.message;render();if(em&&$('#em'))$('#em').value=em}});
 document.addEventListener('change',e=>{const el=e.target;
  if(el.id==='col')return savePref('theme',el.value);
  if(el.dataset.img){const f=el.files[0],im=new Image();if(!f)return;im.onload=()=>{const s=Math.min(1,500/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);up({[el.dataset.img]:c.toDataURL('image/jpeg',.7)});URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f);return}
  const p=el.dataset.p;if(!p)return;const v=el.type==='checkbox'?el.checked:el.value;el.defaultValue=el.value;
  up(p.endsWith('.pay')?{[p]:v,[p.replace(/pay$/,'card')]:''}:{[p]:v})});
-document.addEventListener('focusout',()=>setTimeout(()=>{if(!document.activeElement?.matches('input,select,textarea'))render()},150));
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!document.activeElement?.matches('input,select,textarea'))render()},150));
 fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(j=>{if(j.result!=='success')return;FX=Object.fromEntries(Object.entries(j.rates).map(([c,v])=>[c,j.rates.PHP/v]));fxNote='Live rates, updated '+new Date(j.time_last_update_unix*1000).toLocaleDateString()+'.';if(me)render()}).catch(()=>{});
 </script></body></html>
