@@ -31,6 +31,7 @@ img{width:100%;height:150px;object-fit:cover;border-radius:8px}.hint{color:var(-
 .card button.link{background:none;color:#343C5E;text-decoration:underline;font-weight:400;padding:10px}
 .card input.big{display:block;width:100%;max-width:none;text-align:center;font-size:20px;padding:20px;border:2px solid #B8C1EA;border-radius:16px;margin:0 0 16px}.card input.big:focus{outline:3px solid #111;border-color:transparent}.card button.wide{width:100%}
 .new{align-items:flex-end}.new label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:12px}
+.panel>h3{margin:-16px -18px 12px;padding:12px 18px;background:var(--navy);color:var(--navy-ink);border-radius:9px 9px 0 0}
 </style></head><body><div id="app">Loading…</div>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
@@ -113,12 +114,10 @@ function people(){const t=trip(),own=t.owner===me.uid,others=friends.filter(f=>!
  const link=key=>own&&others.length?`<select data-link="${key}" aria-label="Link to a friend"><option value="">Link a friend</option>${others.map(f=>`<option value="${esc(f.uid)}">${esc(f.name)}</option>`).join('')}</select>`:'';
  const slots=(kind,label)=>{const g=guests(kind),used=(kind==='adult'?t.members.length:0);
   return Array.from({length:Math.max(0,headCount(kind)-used)},(_,i)=>{const [id,x]=g[i]||['',{name:''}];
-   return`<div class="row"><input data-p="person.${kind}.${i}" data-g="${id}|${kind}" value="${esc(x.name)}" placeholder="${label} ${used+i+1} name" aria-label="${label} ${used+i+1} name">${link(id+'|'+kind)}${btn('delGuest','Remove',id+'|'+kind,'ghost')}</div>`}).join('')};
+   return`<div class="row"><input data-p="person.${kind}.${i}" data-g="${id}|${kind}" value="${esc(x.name)}" placeholder="${label} ${used+i+1} name" aria-label="${label} ${used+i+1} name">${kind==='adult'?link(id+'|'+kind):''}${btn('delGuest','Remove',id+'|'+kind,'ghost')}</div>`}).join('')};
  return t.members.map(m=>`<div class="row">${esc(t.names[m])}${m===t.owner?' (owner)':''}${own&&m!==me.uid?btn('kick','Remove',m,'ghost'):''}</div>`).join('')
   +slots('adult','Adult')+(headCount('child')?'<b>Children</b>'+slots('child','Child'):'')
-  +`<div class="row"><input id="gn" data-new placeholder="Name" aria-label="New person's name"><select id="gk" aria-label="Adult or child"><option value="adult">Adult</option><option value="child">Child</option></select>${btn('addGuest','Add person')}</div>`
-  +(own?others.map(f=>`<div class="row">${esc(f.name)} ${btn('invite','Add friend to trip',f.uid)}</div>`).join(''):'')
-  +(me.isAnonymous?'<p class="hint">Create an account to share trips with friends.</p>':own?'<p class="hint">People without an account only need a name. If they join later, add them in the Friends tab, then pick “Link a friend” beside their name so they can open this trip.</p>':'')}
+  +(me.isAnonymous?'<p class="hint">Create an account to share trips with friends.</p>':own?'<p class="hint">To add or remove places, change Adults or Children in Trip details. To give a friend access, add them in the Friends tab, then pick “Link a friend” beside an adult.</p>':'')}
 
 const starter=()=>Object.fromEntries(Object.entries({'Hand luggage':['Sleepwear','Intimates','Umbrella','Towel'],'Check-in baggage':['Jacket','Clothes','Pasalubong'],'Documents':['Flight tickets','Hotel booking','Itinerary','Passport','Arrival cards'],'Hygiene':['Meds and vitamins','Toiletries','Sunscreen'],'Miscellaneous':['Charger']}).map(([k,v])=>[k,make('item',v)]));
 
@@ -135,7 +134,7 @@ Dashboard(){const t=trip(),own=t.owner===me.uid,ex=rows(t.exp).map(x=>x[1]),spen
  ${panel('People on this trip',people()+`<div class="row">${own?btn('drop','Delete trip','','ghost'):btn('leave','Leave trip','','ghost')}</div>`)}
  ${panel('Budget',kv([['Budget',field('budget','number')],['Spent',fmt(spent)],['Remaining',fmt(num(t.budget)-spent)]])+Object.entries(by).map(([k,v])=>`${esc(k)}: ${fmt(v)}<div class="bar" style="width:${spent?v/spent*100:0}%"></div>`).join(''))}
  ${panel('Tasks left',kv([...Object.entries(t.checks||{}).map(([k,m])=>[k,rows(m).filter(([,r])=>r.task&&!r.done).length]),['Unpaid expenses',ex.filter(r=>r.item&&!r.paid).length]]))}</div>`},
-Research:()=>panel('Destinations',table('dest',[['place','Destination'],['mode','Transport',['Fly','Train','Bus','Ferry','Car']],['kid','Child friendly','checkbox'],['cheap','Affordable','checkbox'],['when','Best time'],['rate','Avg. hotel rate'],['why','Reason'],['notes','Notes'],['best','Best choice','checkbox']]))+panel('Flights',table('flights',[['date','Date','date'],['from','From'],['to','To'],['dep','Departure time','time'],['arr','Arrival time','time'],['bag','Luggage allowance'],['price','Price','number'],['qty','Qty','number'],['t','Total cost',r=>fmt(num(r.price)*num(r.qty))],['airline','Airline'],['notes','Notes'],['booked','Booked','checkbox']]))+panel('Accommodation',table('stays',[['name','Name'],['addr','Address'],['in','Check-in date','date'],['out','Check-out date','date'],['it','Check-in time','time'],['ot','Check-out time','time'],['n','No. of nights',r=>nights(r)],['rate','Rate per night','number'],['rooms','Rooms','number'],['t','Total',r=>fmt(nights(r)*num(r.rate)*num(r.rooms||1))],['site','Booked via'],['notes','Notes'],['booked','Booked','checkbox']])),
+Research:()=>panel('Destinations',table('dest',[['place','Destination'],['mode','Transport',['Fly','Train','Bus','Ferry','Car']],['cheap','Affordable','checkbox'],['when','Best time'],['rate','Avg. hotel rate'],['why','Reason'],['notes','Notes'],['best','Best choice','checkbox']]))+panel('Flights',table('flights',[['date','Date','date'],['from','From'],['to','To'],['dep','Departure time','time'],['arr','Arrival time','time'],['bag','Luggage allowance'],['price','Price','number'],['qty','Qty','number'],['t','Total cost',r=>fmt(num(r.price)*num(r.qty))],['airline','Airline'],['notes','Notes'],['booked','Booked','checkbox']]))+panel('Accommodation',table('stays',[['name','Name'],['addr','Address'],['in','Check-in date','date'],['out','Check-out date','date'],['it','Check-in time','time'],['ot','Check-out time','time'],['n','No. of nights',r=>nights(r)],['rate','Rate per night','number'],['rooms','Rooms','number'],['t','Total',r=>fmt(nights(r)*num(r.rate)*num(r.rooms||1))],['site','Booked via'],['notes','Notes'],['booked','Booked','checkbox']])),
 Itinerary(){const t=trip();return days(t).map((d,i)=>panel('Day '+(i+1),`<div class="row">${field('title.'+d,'text',t.title?.[d],'Day title')}${field('label.'+d,'date',t.label?.[d]||d,'Day date')}</div>${table('days.'+d,[['time','Time','time'],['act','Activity'],['kind','Type',['Sight','Food','Travel','Rest']]])}<textarea data-p="note.${d}" aria-label="Notes" placeholder="Notes">${esc(t.note?.[d])}</textarea>`)).join('')},
 Expenses(){const t=trip(),a=t.cfrom||'PHP',b=t.cto||'JPY',r=FX[a]/FX[b],codes=Object.keys(FX).sort();
  return panel('Expenses',table('exp',[['date','Date','date'],['cat','Category',['Flights','Accommodation','Transport','Tours','Activities','Food','Pasalubong','Others']],['item','Item'],['budget','Budget','number'],['actual','Actual','number'],['s','Saved',x=>x.actual?fmt(num(x.budget)-x.actual):0],['pay','Paid with',['Cash','Credit card','Debit card']],['card','Which card',(x,p)=>/card/.test(x.pay)?field(p,cardList(/Credit/.test(x.pay)?'cards':'debits'),x.card,'Card'):'n/a'],['paid','Paid','checkbox']]))+panel('Currency calculator',kv([['From',field('cfrom',codes,a)],['To',field('cto',codes,b)],['Rate',r?`1 ${esc(a)} = ${+r.toFixed(5)} ${esc(b)}`:'n/a'],['Amount',field('amt','number')],['Converted',r?fmt(num(t.amt)*r)+' '+esc(b):'n/a']])+`<p class="hint">${fxNote} <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>`)},
@@ -173,9 +172,6 @@ const A={
   ['#tn','#ts','#te'].forEach(s=>$(s).value=$(s).defaultValue);const r=db.collection('trips').doc();
   await r.set({name,start,end,owner:me.uid,members:[me.uid],names:{[me.uid]:prof.name},pack:{[me.uid]:starter()},checks:{'To-do list':make('task',['Apply for visa','Prepare documents','Book activities'])}});tid=r.id;tab='Dashboard'},
  add:x=>up({[x+'.'+uid()]:{}}),del:x=>up({[x]:FV.delete()}),pack:x=>up({['pack.'+x]:starter()}),
- invite:x=>up({members:FV.arrayUnion(x),['names.'+x]:friends.find(f=>f.uid===x).name,adults:Math.max(num(trip().adults),minCount('adult',trip().members.length+1))}),
- addGuest:()=>{const n=$('#gn').value.trim(),k=$('#gk').value;if(!n)return;$('#gn').value='';
-  up({['guests.'+uid()]:{name:n,kind:k},[countKey(k)]:Math.max(num(trip()[countKey(k)]),minCount(k)+1)})},
  delGuest:x=>{const [id,k]=x.split('|'),o={[countKey(k)]:Math.max(0,headCount(k)-1)};
   if(id){if(!confirm('Remove this person and their packing list?'))return;o['guests.'+id]=FV.delete();o['pack.'+id]=FV.delete()}up(o)},
  kick:x=>confirm('Remove this person from the trip?')&&up({members:FV.arrayRemove(x),['names.'+x]:FV.delete()}),
@@ -185,15 +181,14 @@ const A={
  req:x=>request(found.find(u=>u.uid===x)),yes:x=>accept(inc.find(r=>r.from===x)),no:x=>REQ.doc(x).delete(),
  unfriend:async x=>{if(!confirm('Remove friend? Trips you already share stay shared.'))return;const b=db.batch();b.delete(U(me.uid).collection('friends').doc(x));b.delete(U(x).collection('friends').doc(me.uid));await b.commit()}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;e.preventDefault();document.activeElement?.blur();const em=$('#em')?.value;try{await A[b.dataset.a](b.dataset.x);render()}catch(err){msg=err.message;render();if(em&&$('#em'))$('#em').value=em}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.dataset.card||e.target.dataset.new!==undefined)){e.preventDefault();e.target.parentElement.querySelector('button').click()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.card){e.preventDefault();e.target.parentElement.querySelector('button').click()}});
 document.addEventListener('change',e=>{const el=e.target;
  if(el.id==='col')return savePref('theme',el.value);
  if(el.dataset.img){const f=el.files[0],im=new Image();if(!f)return;im.onload=()=>{const s=Math.min(1,500/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);up({[el.dataset.img]:c.toDataURL('image/jpeg',.7)});URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f);return}
  if(el.dataset.link){const [id,k]=el.dataset.link.split('|'),f=el.value;if(!f)return;const t=trip(),was=headCount('adult');
   const o={members:FV.arrayUnion(f),['names.'+f]:friends.find(x=>x.uid===f).name};
-  // a linked friend takes over that slot (friends count as adults)
-  if(k==='child')o.children=Math.max(0,headCount('child')-1);
-  o.adults=k==='child'?Math.max(was,minCount('adult',t.members.length+1)):Math.max(was,minCount('adult',t.members.length+1)-(id?1:0));
+  // a linked friend takes over an existing adult slot, so the headcount stays the same
+  o.adults=was;
   if(id){o['guests.'+id]=FV.delete();if(t.pack?.[id]){o['pack.'+id]=FV.delete();if(!t.pack[f])o['pack.'+f]=t.pack[id]}}
   el.blur();return up(o)}
  if(el.dataset.g!==undefined){const [id,k]=el.dataset.g.split('|'),n=el.value.trim(),old=trip().guests?.[id]?.name;el.defaultValue=el.value;
