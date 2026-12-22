@@ -44,6 +44,7 @@ input[type=file]{width:100%}.card{padding:40px 18px}
 @media(max-width:700px){img.logo{width:70px}.brand .wordmark{font-size:26px}}
 td select{min-width:125px}
 .donut{width:180px;height:180px;border-radius:50%;margin:4px auto 12px;-webkit-mask:radial-gradient(circle,transparent 52px,#000 53px);mask:radial-gradient(circle,transparent 52px,#000 53px)}.dot{width:12px;height:12px;border-radius:50%}
+.tripline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button.small{font-size:11px;padding:2px 8px;min-height:0;border-radius:6px}
 </style></head><body><div id="app">Loading…</div>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
@@ -156,8 +157,9 @@ function expenseViews(t){const{by,spent,planned,budget}=money(t),used=by.filter(
  let at=0;const slices=used.map(x=>{const from=at;at+=x.a/spent*100;return`${x.color} ${from}% ${at}%`}).join(',');
  const row=(n,b,a)=>`<tr><th>${n}</th><td>${fmt(b)}</td><td>${fmt(a)}</td><td>${fmt(b-a)}</td></tr>`;
  return panel('Budget overview',kv([['Budget',field('budget','number')],['Expenses',fmt(spent)],['Saved',fmt(budget-spent)]])+meter('Budget',budget,Math.max(budget,spent),'var(--field)')+meter('Expenses',spent,Math.max(budget,spent),'var(--navy)')+(num(t.budget)?'':'<p class="hint">With no budget typed in, this adds up the budgets in Expenses.</p>'))
-  +panel('Tasks left to do',kv([...['When you book','1 week before','1 day before','Departure day','To-do list'].map(k=>[k,rows(t.checks?.[k]).filter(([,r])=>r.task&&!r.done).length]),['Things left to pay for',rows(t.exp).filter(([,r])=>r.item&&!r.paid).length]]))
-  +panel('Expenses overview',`<div class="scroll"><table><tr><th>Category</th><th>Budget</th><th>Actual</th><th>Saved</th></tr>${by.map(x=>row(x.c,x.b,x.a)).join('')}${row('Total',planned,spent)}</table></div>`)
+  +panel('Tasks left to do',(()=>{const left=[...['When you book','1 week before','1 day before','Departure day','To-do list'].map(k=>[k,rows(t.checks?.[k]).filter(([,r])=>r.task&&!r.done).length]),['Things left to pay for',rows(t.exp).filter(([,r])=>r.item&&!r.paid).length]].filter(([,n])=>n);
+   return left.length?kv(left):'<p>No tasks left! Enjoy your trip!</p>'})())
+  +panel('Expenses overview',by.some(x=>x.a||x.b)?`<div class="scroll"><table><tr><th>Category</th><th>Budget</th><th>Actual</th><th>Saved</th></tr>${by.filter(x=>x.a||x.b).map(x=>row(x.c,x.b,x.a)).join('')}${row('Total',planned,spent)}</table></div>`:'<p class="hint">No expenses yet.</p>')
   +panel('Expenses breakdown',(spent?`<div class="donut" style="background:conic-gradient(${slices})"></div>${used.map(x=>`<div class="row"><span class="dot" style="background:${x.color}"></span>${x.c}: ${fmt(x.a)} (${Math.round(x.a/spent*100)}%)</div>`).join('')}`:'<p class="hint">Add actual amounts in Expenses to see the chart.</p>')
    +(top?'<p><b>Budget and actual by category</b></p>'+by.filter(x=>x.a||x.b).map(x=>meter(x.c+' budget',x.b,top,'var(--field)')+meter(x.c+' actual',x.a,top,x.color)).join(''):''))}
 
@@ -190,7 +192,7 @@ function render(){const a=document.activeElement;
  app.className='wrap';
  if(!prof){app.className='';app.innerHTML=`<div class="auth"><div class="card"><h1 class="brand">${logo()}Wanderlist Co.</h1>${note}<p>What should we call you? We’ll use this name to personalize your trips.</p><form><input id="nm" class="big" placeholder="e.g. Marco" aria-label="Name" autocomplete="nickname"><button class="wide" data-a="name">Continue</button></form></div></div>`;$('#nm').focus()}
  else{const t=trip(),shown=(t?TABS.filter(n=>n!=='Research'):['Trips','Research','Friends','Settings']).filter(n=>!(me.isAnonymous&&n==='Friends'));if(!shown.includes(tab))tab='Trips';
-  app.innerHTML=`<header><div class="brand">${logo()}<div><div class="wordmark">Wanderlist Co.</div><div class="hint">${t?esc(t.name)+(t.members.length>1?', shared':', personal'):'Plan alone or together'}</div>${t?btn('close','Close trip','','ghost'):''}</div></div><div>${me.isAnonymous?'Guest mode '+btn('mode','Create an account','up'):`Signed in as <b>${esc(prof.name)}</b> ${btn('out','Sign out','','ghost')}`}</div></header><div class="tabs">${shown.map(n=>btn('tab',n+(n==='Friends'&&inc.length?' ('+inc.length+')':''),n,n===tab?'on':'')).join('')}</div>${note}${V[tab]()}`}
+  app.innerHTML=`<header><div class="brand">${logo()}<div><div class="wordmark">Wanderlist Co.</div><div class="tripline"><span class="hint">${t?esc(t.name)+(t.members.length>1?', shared':', personal'):'Plan alone or together'}</span>${t?btn('close','Close trip','','ghost small'):''}</div></div></div><div>${me.isAnonymous?'Guest mode '+btn('mode','Create an account','up'):`Signed in as <b>${esc(prof.name)}</b> ${btn('out','Sign out','','ghost')}`}</div></header><div class="tabs">${shown.map(n=>btn('tab',n+(n==='Friends'&&inc.length?' ('+inc.length+')':''),n,n===tab?'on':'')).join('')}</div>${note}${V[tab]()}`}
  scrollTo(0,y);if(key)document.querySelector(`[data-p="${key}"]`)?.focus({preventScroll:true})}
 
 const A={
