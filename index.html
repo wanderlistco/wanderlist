@@ -45,7 +45,12 @@ input[type=file]{width:100%}.card{padding:40px 18px}
 td select{min-width:125px}
 .donut{width:180px;height:180px;border-radius:50%;margin:4px auto 12px;-webkit-mask:radial-gradient(circle,transparent 52px,#000 53px);mask:radial-gradient(circle,transparent 52px,#000 53px)}.dot{width:12px;height:12px;border-radius:50%}
 .tripline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button.small{font-size:11px;padding:2px 8px;min-height:0;border-radius:6px}
-</style></head><body><div id="app">Loading…</div>
+#print{display:none}
+@media print{@page{margin:16mm}body{background:#fff!important;color:#000;font-size:11pt}#app{display:none!important}#print{display:block}
+#print h1{margin:0;font-size:22pt}#print h2{font-size:14pt;border-bottom:2px solid #000;padding-bottom:4px;margin:20px 0 8px;break-after:avoid}#print h2 small{display:block;font-size:10pt;font-weight:400}
+#print table{table-layout:fixed}#print th,#print td{border-bottom:1px solid #bbb;color:#000;font-size:11pt;vertical-align:top;overflow-wrap:anywhere;padding:6px 4px}
+#print th:first-child{width:18%}#print th:last-child{width:18%}#print tr{break-inside:avoid}.note{white-space:pre-wrap}}
+</style></head><body><div id="print"></div><div id="app">Loading…</div>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"></script>
@@ -107,6 +112,12 @@ function renameCard(el){const k=el.dataset.rename,old=el.dataset.old,n=el.value.
  trips.forEach(t=>{const changes={};rows(t.exp).forEach(([id,r])=>{if(r.pay===type&&r.card===old&&(t.members.length<2||r.by===prof.name))changes[`exp.${id}.card`]=n});
   if(Object.keys(changes).length)db.collection('trips').doc(t.id).update(changes).catch(fail)});
  savePref(k,all.map(c=>c===old?n:c))}
+function itineraryPDF(){const t=trip(),day=d=>new Date(d+'T00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+ const time=v=>{if(!v)return'';const[h,m]=v.split(':');return(h%12||12)+':'+m+(h<12?' AM':' PM')};
+ $('#print').innerHTML=`<h1>${esc(t.name)}</h1><p>${day(t.start)} to ${day(t.end)}<br>Travellers: ${names().map(esc).join(', ')}</p>`+days(t).map((d,i)=>{
+  const list=rows(t.days?.[d]).map(x=>x[1]).filter(r=>r.time||r.act).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  return`<section><h2>Day ${i+1}${t.title?.[d]?': '+esc(t.title[d]):''}<small>${day(t.label?.[d]||d)}</small></h2>${list.length?`<table><thead><tr><th>Time</th><th>Activity</th><th>Type</th></tr></thead>${list.map(r=>`<tr><td>${time(r.time)}</td><td>${esc(r.act)}</td><td>${esc(r.kind)}</td></tr>`).join('')}</table>`:'<p>No activities yet.</p>'}${t.note?.[d]?`<p class="note"><b>Notes:</b> ${esc(t.note[d])}</p>`:''}</section>`}).join('');
+ const old=document.title;document.title=t.name+' itinerary';addEventListener('afterprint',()=>document.title=old,{once:true});window.print()}
 async function setName(name){const first=!prof;prof={...kept,...prof,name};
  await U(me.uid).set(prof);if(!me.isAnonymous)await db.collection('trip_directory').doc(me.uid).set({uid:me.uid,name,nameLower:name.toLowerCase()});
  await Promise.all(trips.map(t=>db.collection('trips').doc(t.id).update({['names.'+me.uid]:name})));if(first)listen();render()}
@@ -180,7 +191,7 @@ Dashboard(){const t=trip(),own=t.owner===me.uid;
  ${panel('People on this trip',people()+`<div class="row">${own?btn('drop','Delete trip','','ghost'):btn('leave','Leave trip','','ghost')}</div>`)}
  ${expenseViews(t)}</div>`},
 Research:()=>panel('Destinations',table('research.dest',[['place','Destination'],['mode','Transport',['Fly','Train','Bus','Ferry','Car']],['cheap','Affordable','checkbox'],['when','Best time'],['rate','Avg. hotel rate'],['why','Reason'],['notes','Notes'],['best','Best choice','checkbox']]))+panel('Flights',table('research.flights',[['date','Date','date'],['from','From'],['to','To'],['dep','Departure time','time'],['arr','Arrival time','time'],['bag','Luggage allowance'],['price','Price','number'],['qty','Qty','number'],['t','Total cost',r=>fmt(num(r.price)*num(r.qty))],['airline','Airline'],['notes','Notes'],['booked','Booked','checkbox']]))+panel('Accommodation',table('research.stays',[['name','Name'],['addr','Address'],['in','Check-in date','date'],['out','Check-out date','date'],['it','Check-in time','time'],['ot','Check-out time','time'],['n','No. of nights',r=>nights(r)],['rate','Rate per night','number'],['rooms','Rooms','number'],['t','Total',r=>fmt(nights(r)*num(r.rate)*num(r.rooms||1))],['site','Booked via'],['notes','Notes'],['booked','Booked','checkbox']])),
-Itinerary(){const t=trip();return days(t).map((d,i)=>panel('Day '+(i+1),`<div class="row">${field('title.'+d,'text',t.title?.[d],'Day title')}${field('label.'+d,'date',t.label?.[d]||d,'Day date')}</div>${table('days.'+d,[['time','Time','time'],['act','Activity'],['kind','Type',['Sight','Food','Travel','Rest']]])}<textarea data-p="note.${d}" aria-label="Notes" placeholder="Notes">${esc(t.note?.[d])}</textarea>`)).join('')},
+Itinerary(){const t=trip();return `<div class="row">${btn('pdf','Download PDF')}<span class="hint">Choose Save as PDF in the window that opens.</span></div>`+days(t).map((d,i)=>panel('Day '+(i+1),`<div class="row">${field('title.'+d,'text',t.title?.[d],'Day title')}${field('label.'+d,'date',t.label?.[d]||d,'Day date')}</div>${table('days.'+d,[['time','Time','time'],['act','Activity'],['kind','Type',['Sight','Food','Shopping','Travel','Rest']]])}<textarea data-p="note.${d}" aria-label="Notes" placeholder="Notes">${esc(t.note?.[d])}</textarea>`)).join('')},
 Expenses(){const t=trip(),a=t.cfrom||'PHP',b=t.cto||'JPY',r=FX[a]/FX[b],codes=Object.keys(FX).sort();
  return panel('Expenses',table('exp',[['date','Date','date'],['cat','Category',CATS],['item','Item'],['budget','Budget','number'],['actual','Actual','number'],['s','Saved',x=>x.actual?fmt(num(x.budget)-x.actual):0],['by','Paid by',names()],['pay','Paid with',['Cash','Credit card','Debit card']],['card','Which card',(x,p)=>/card/.test(x.pay)?field(p,cardList(/Credit/.test(x.pay)?'cards':'debits'),x.card,'Card'):'n/a'],['paid','Paid','checkbox']]))+panel('Currency calculator',kv([['From',field('cfrom',codes,a)],['To',field('cto',codes,b)],['Rate',r?`1 ${esc(a)} = ${+r.toFixed(5)} ${esc(b)}`:'n/a'],['Amount',field('amt','number')],['Converted',r?fmt(num(t.amt)*r)+' '+esc(b):'n/a']])+`<p class="hint">${fxNote} <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>`)},
 Packing(){const t=trip();if(!t.members.includes(who)&&!t.guests?.[who])who=me.uid;const p=t.pack?.[who];
@@ -202,6 +213,7 @@ function render(){const a=document.activeElement;
  scrollTo(0,y);if(key)document.querySelector(`[data-p="${key}"]`)?.focus({preventScroll:true})}
 
 const A={
+ pdf:itineraryPDF,
  mode:x=>{mode=x||null;msg=''},guest:()=>auth.signInAnonymously(),
  in:()=>auth.signInWithEmailAndPassword($('#em').value,$('#pw').value),
  up:async()=>{const em=$('#em').value,pw=$('#pw').value;if(!me?.isAnonymous)return auth.createUserWithEmailAndPassword(em,pw);
